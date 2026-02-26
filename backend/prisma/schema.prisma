@@ -1,0 +1,188 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String    @id @default(cuid())
+  phone         String    @unique
+  name          String?
+  email         String?   @unique
+  role          Role      @default(MEMBER)
+  isActive      Boolean   @default(true)
+  lastLoginAt   DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  
+  // Relations
+  member        Member?
+  trainer       Trainer?
+  admin         Admin?
+  bookings      Booking[] @relation("MemberBookings")
+  trainerBookings Booking[] @relation("TrainerBookings")
+  reviews       Review[]  @relation("MemberReviews")
+}
+
+model Member {
+  id              String    @id @default(cuid())
+  userId          String    @unique
+  user            User      @relation(fields: [userId], references: [id])
+  birthDate       DateTime?
+  gender          Gender?
+  fitnessGoal     String?
+  emergencyContact String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+}
+
+model Trainer {
+  id              String    @id @default(cuid())
+  userId          String    @unique
+  user            User      @relation(fields: [userId], references: [id])
+  bio             String?
+  ratePerHour     Float     @default(500)
+  specialties     Json      // Array of specialties
+  certificates    Json      // Array of certificates
+  ratingAvg       Float     @default(0)
+  reviewCount     Int       @default(0)
+  isVerified      Boolean   @default(false)
+  approvedAt      DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  
+  // Relations
+  schedules       Schedule[]
+  reviews         Review[]
+}
+
+model Schedule {
+  id              String    @id @default(cuid())
+  trainerId       String
+  trainer         Trainer   @relation(fields: [trainerId], references: [id])
+  date            DateTime
+  startTime       String    // Format: "09:00"
+  endTime         String    // Format: "10:00"
+  status          SlotStatus @default(AVAILABLE)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  
+  // Relations
+  bookings        Booking[]
+
+  @@unique([trainerId, date, startTime])
+  @@index([trainerId, date])
+}
+
+model Booking {
+  id              String    @id @default(cuid())
+  bookingNumber   String    @unique // Format: BK-20240320-001
+  memberId        String
+  member          User      @relation("MemberBookings", fields: [memberId], references: [id])
+  trainerId       String
+  trainer         User      @relation("TrainerBookings", fields: [trainerId], references: [id])
+  scheduleId      String?
+  schedule        Schedule? @relation(fields: [scheduleId], references: [id])
+  date            DateTime
+  startTime       String
+  endTime         String
+  duration        Int       // in minutes
+  amount          Float
+  status          BookingStatus @default(PENDING)
+  notes           String?
+  checkedInAt     DateTime?
+  cancelledAt     DateTime?
+  cancelReason    String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  
+  // Relations
+  payment         Payment?
+  review          Review?
+}
+
+model Payment {
+  id              String    @id @default(cuid())
+  bookingId       String    @unique
+  booking         Booking   @relation(fields: [bookingId], references: [id])
+  amount          Float
+  method          PaymentMethod
+  status          PaymentStatus @default(PENDING)
+  transactionId   String?   // From payment gateway
+  paymentDetails  Json?     // Raw response from gateway
+  paidAt          DateTime?
+  refundedAt      DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+}
+
+model Review {
+  id              String    @id @default(cuid())
+  bookingId       String    @unique
+  booking         Booking   @relation(fields: [bookingId], references: [id])
+  memberId        String
+  member          User      @relation("MemberReviews", fields: [memberId], references: [id])
+  trainerId       String
+  trainer         Trainer   @relation(fields: [trainerId], references: [id])
+  rating          Int       @default(5) // 1-5
+  comment         String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+}
+
+model Admin {
+  id              String    @id @default(cuid())
+  userId          String    @unique
+  user            User      @relation(fields: [userId], references: [id])
+  role            AdminRole @default(SUPER_ADMIN)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+}
+
+// Enums
+enum Role {
+  MEMBER
+  TRAINER
+  ADMIN
+}
+
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+}
+
+enum SlotStatus {
+  AVAILABLE
+  BOOKED
+  OFF
+}
+
+enum BookingStatus {
+  PENDING
+  CONFIRMED
+  CANCELLED
+  COMPLETED
+  NO_SHOW
+}
+
+enum PaymentMethod {
+  CREDIT_CARD
+  PROMPTPAY
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCESS
+  FAILED
+  REFUNDED
+}
+
+enum AdminRole {
+  SUPER_ADMIN
+  CONTENT_MANAGER
+  SUPPORT
+}
